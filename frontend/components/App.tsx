@@ -50,7 +50,8 @@ function sourcesOf(nodes: MapNode[]): Source[] {
 const mapHash = (path: string[]) => "#/map" + (path.length ? "/" + path.join("/") : "");
 
 export function App() {
-  const [hash, setHash] = useState("");
+  // 주소를 읽기 전에 시작 화면을 그리면 저장해 둔 입력값을 지우므로 null로 기다린다
+  const [hash, setHash] = useState<string | null>(null);
   const [known, setKnown] = useState<Set<string>>(new Set());
   const [asking, setAsking] = useState(false);
   const [step, setStep] = useState<Step | null>(null);
@@ -145,11 +146,13 @@ export function App() {
     go([]);
   }, [go]);
 
+  if (hash === null) return null;
+  const account = user ? <UserMenu user={user} onLogout={logout} onLeave={leave} consent={consent} onConsent={setConsent} /> : <a className="head-login" href="#/login">로그인</a>;
   const [, route, ...ids] = hash.split("/");
   if (route === "login") return <Login failed={loginFailed} />;
   if (route === "admin") return <Admin user={user} />;
   if (route === "privacy") return <Privacy />;
-  if (!["map", "summary", "interview", "erd", "flow"].includes(route)) return <Start onDone={start} onLoad={load} user={user} canKeep={consent.keepText} />;
+  if (!["map", "summary", "interview", "erd", "flow"].includes(route)) return <Start onDone={start} onLoad={load} user={user} canKeep={consent.keepText} account={account} />;
   // ERD, 흐름, 튜토리얼은 예시 데이터만 있으므로 불러온 결과에서는 숨긴다
   const example = isExample();
   // 면접관 모드는 예시이거나, 분석 결과에 면접 항목이 있을 때 연다
@@ -208,7 +211,7 @@ export function App() {
         </span>
         {/* 결과는 탭을 닫으면 사라지므로 PDF 저장을 늘 보이게 둔다 */}
         <button type="button" className="head-pdf" onClick={() => { track("pdf_export", {}); window.print(); }}>PDF로 저장</button>
-        {user ? <UserMenu user={user} onLogout={logout} onLeave={leave} consent={consent} onConsent={setConsent} /> : <a className="head-login" href="#/login">로그인</a>}
+        {account}
       </header>
 
       {canInterview && (interviewed || interviewing) && (

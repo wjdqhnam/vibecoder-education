@@ -32,7 +32,7 @@ export const DRAFT_KEY = "vibeon-draft";
 const LAYERS = ["전체 구조", "영역", "기능과 코드"];
 
 export function Start({
-  onDone, onLoad, user, canKeep,
+  onDone, onLoad, user, canKeep, account,
 }: {
   onDone: () => void;
   /** keep: 이 프로젝트의 질문과 답변을 보관해도 된다고 골랐는지 */
@@ -40,6 +40,8 @@ export function Start({
   user: User | null;
   /** 질문과 답변 보관에 동의한 사용자인지 (선택 동의) */
   canKeep: boolean;
+  /** 헤더와 같은 계정 메뉴. 로그인 직후 시작 화면으로 튕긴 것처럼 보이지 않게 보여 준다 */
+  account: React.ReactNode;
 }) {
   const [keepTexts, setKeepTexts] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -225,7 +227,7 @@ export function Start({
 
   return (
     <main className="start">
-      {!user && <a className="start-login" href="#/login">로그인</a>}
+      <div className="start-account">{account}</div>
       <div className="start-copy">
         <p className="start-brand">바이브온</p>
         <h1>

@@ -30,7 +30,7 @@ export function Erd({ data, go }: { data: ErdData; go: (path: string[]) => void 
       <h3>관계</h3>
       <ul className="erd-relations">
         {data.relations.map((r) => (
-          <li key={r.from + r.to} data-guessed={!!r.guessed}>
+          <li key={r.from + r.to + r.label} data-guessed={!!r.guessed}>
             <b>{r.from}</b> 에서 <b>{r.to}</b>로: {r.label}
             {r.guessed && <span className="guess">추정</span>}
           </li>

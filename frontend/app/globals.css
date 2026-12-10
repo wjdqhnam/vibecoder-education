@@ -211,7 +211,8 @@ h3 { font-size: 1.05rem; font-weight: 650; }
 .row { display: flex; gap: .5rem; flex-wrap: wrap; }
 .row input { flex: 1; min-width: 14rem; padding: .85rem 1rem; border: 2px solid var(--ink); border-radius: 6px; background: var(--paper); }
 .start { position: relative; }
-.start-login { position: absolute; top: 1.25rem; right: 1.5rem; z-index: 1; font-weight: 650; text-decoration: none; background: var(--paper); border: 2px solid var(--ink); border-radius: 6px; padding: .35rem .9rem; }
+.start-account { position: absolute; top: 1.25rem; right: 1.5rem; z-index: 2; }
+.start-account .head-login { display: inline-block; font-weight: 650; background: var(--paper); color: var(--ink); }
 .start-brand { font-weight: 800; margin-bottom: .75rem; }
 .start form { display: grid; gap: .9rem; }
 .start form label { margin-bottom: 0; }
@@ -482,7 +483,6 @@ dt { font-weight: 700; }
 .interview legend { font-weight: 700; float: left; margin-right: 1.25rem; }
 .interview fieldset label { display: flex; gap: .4rem; align-items: center; cursor: pointer; }
 .actions { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; }
-.primary:disabled { opacity: .4; cursor: default; }
 .disclaimer { font-size: .85rem; border-left: 4px solid var(--mark-line); padding-left: .8rem; }
 .status { width: 100%; display: flex; gap: 1.25rem; flex-wrap: wrap; font-size: .9rem; font-variant-numeric: tabular-nums; }
 .status span:first-child { font-weight: 800; }
@@ -559,7 +559,6 @@ body[data-touring] { padding-bottom: 15rem; }
 .confirm .row { margin-top: 1rem; justify-content: flex-end; }
 .confirm form { display: grid; gap: .6rem; }
 .confirm textarea { resize: vertical; font: inherit; }
-.primary:disabled { opacity: .55; cursor: not-allowed; }
 
 /* 구조 / ERD / 흐름 탭 */
 .view-tabs { display: flex; gap: .4rem; margin-bottom: 1.25rem; }

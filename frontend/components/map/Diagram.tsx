@@ -31,7 +31,7 @@ export function Diagram({
         {edges.map((e) => {
           const a = pos.get(e.from)!;
           const b = pos.get(e.to)!;
-          return <line key={e.from + e.to} x1={a.x} y1={a.y} x2={b.x} y2={b.y} vectorEffect="non-scaling-stroke" />;
+          return <line key={e.from + e.to + e.label} x1={a.x} y1={a.y} x2={b.x} y2={b.y} vectorEffect="non-scaling-stroke" />;
         })}
       </svg>
 
@@ -40,7 +40,7 @@ export function Diagram({
         const b = pos.get(e.to)!;
         return (
           <span
-            key={e.from + e.to}
+            key={e.from + e.to + e.label}
             className="edge-label"
             style={{ left: (a.x + b.x) / 2 + "%", top: (a.y + b.y) / 2 + "%" }}
           >
@@ -77,7 +77,7 @@ export function Diagram({
       {edges.length > 0 && (
         <ul className="edge-list">
           {edges.map((e) => (
-            <li key={e.from + e.to}>
+            <li key={e.from + e.to + e.label}>
               {byId.get(e.from)!.name} → {byId.get(e.to)!.name}: {e.label}
             </li>
           ))}
