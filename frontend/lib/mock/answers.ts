@@ -1,5 +1,5 @@
 import { trail } from "./data";
-import type { CodeNote } from "../types";
+import type { CodeNote, Evidence } from "../types";
 
 export type Visual =
   | { kind: "sequence"; actors: string[]; messages: { from: number; to: number; text: string; tone?: "bad" | "ok" }[] }
@@ -14,6 +14,8 @@ export type Step = {
   block?: string;
   spot?: "explain" | "questions";
   visual?: Visual;
+  /** 서버가 답한 설명의 근거 */
+  evidence?: Evidence[];
 };
 
 export type Answer = { title: string; steps: Step[]; yourTurn?: string };

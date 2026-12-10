@@ -2,13 +2,20 @@
 
 import { useEffect, useState } from "react";
 import { DRAFT_KEY } from "../start/Start";
+import { API_BASE } from "@/lib/api";
+import type { Consent } from "@/lib/types";
+import { ConsentFields } from "./ConsentFields";
 
-export type User = { nickname: string; provider: string };
+/** 가입할 때 고른 선택 동의. 로그인이 끝나면 App이 서버에 저장한다 */
+export const PENDING_CONSENT = "vibeon-consent-pending";
 
+export type User = { nickname: string; provider: string; admin: boolean };
+
+// ready: 서버가 지원하는 로그인. Google과 카카오는 서버가 준비되면 켠다
 const PROVIDERS = [
-  { id: "github", name: "GitHub" },
-  { id: "google", name: "Google" },
-  { id: "kakao", name: "카카오" },
+  { id: "github", name: "GitHub", ready: true },
+  { id: "google", name: "Google", ready: false },
+  { id: "kakao", name: "카카오", ready: false },
 ];
 
 // 각 사 로그인 버튼 가이드의 로고
@@ -35,11 +42,12 @@ function Logo({ id }: { id: string }) {
   );
 }
 
-export function Login({ onLogin }: { onLogin: (user: User) => void }) {
+export function Login({ failed }: { failed: boolean }) {
   const [signup, setSignup] = useState(false);
   const [terms, setTerms] = useState(false);
   const [privacy, setPrivacy] = useState(false);
-  const [error, setError] = useState("");
+  const [consent, setConsent] = useState<Consent>({ keepText: false, training: false });
+  const [error, setError] = useState(failed ? "로그인하지 못했어요. 다시 시도해 주세요." : "");
   const [draft, setDraft] = useState("");
 
   useEffect(() => setDraft(sessionStorage.getItem(DRAFT_KEY) ?? ""), []);
@@ -49,10 +57,11 @@ export function Login({ onLogin }: { onLogin: (user: User) => void }) {
     setError("");
   }
 
-  // shortcut: 실제 OAuth 없이 바로 로그인한 것으로 본다, 서버 로그인(B2·B4)이 생기면 연결
-  function choose(name: string) {
+  // 제공사 화면으로 갔다가 서버가 세션 쿠키를 심고 이 사이트로 돌려보낸다. 처음이면 그때 가입된다
+  function choose(id: string) {
     if (signup && (!terms || !privacy)) return setError("필수 약관 두 가지에 모두 동의해야 가입할 수 있어요.");
-    onLogin({ nickname: `${name} 사용자`, provider: name });
+    if (signup) sessionStorage.setItem(PENDING_CONSENT, JSON.stringify(consent));
+    window.location.href = `${API_BASE}/api/auth/${id}/login`;
   }
 
   return (
@@ -64,7 +73,10 @@ export function Login({ onLogin }: { onLogin: (user: User) => void }) {
           <br />
           <span>코드 한 줄까지</span> 설명하기
         </p>
-        <small>코드는 분석이 끝나면 서버에서 바로 삭제돼요.</small>
+        <small>
+          코드는 분석이 끝나면 서버에서 바로 삭제돼요. 서비스 개선을 위해 사용 횟수와 걸린 시간 같은 숫자만 모으고,
+          코드와 질문, 답변 내용은 따로 동의한 경우에만 보관해요. <a href="#/privacy">자세히 보기</a>
+        </small>
       </aside>
 
       <div className="login-main">
@@ -82,15 +94,16 @@ export function Login({ onLogin }: { onLogin: (user: User) => void }) {
                 <input type="checkbox" checked={privacy} onChange={(e) => setPrivacy(e.target.checked)} />
                 개인정보 처리에 동의합니다 (필수)
               </label>
+              <ConsentFields value={consent} onChange={setConsent} />
             </div>
           </div>
         )}
 
         <div className="providers">
           {PROVIDERS.map((p) => (
-            <button key={p.id} type="button" className={"provider provider-" + p.id} onClick={() => choose(p.name)}>
+            <button key={p.id} type="button" className={"provider provider-" + p.id} disabled={!p.ready} onClick={() => choose(p.id)}>
               <Logo id={p.id} />
-              <span>{p.name}로 {signup ? "가입하기" : "로그인"}</span>
+              <span>{p.ready ? `${p.name}로 ${signup ? "가입하기" : "로그인"}` : `${p.name} (준비 중)`}</span>
             </button>
           ))}
         </div>

@@ -23,7 +23,6 @@ components/
   App.tsx               공통 헤더와 해시 라우팅 (#/map, #/erd, #/flow, #/summary, #/interview, #/login)
   start/                시작 화면(입력, 대기열, 진행, 오류)
   account/              로그인·회원가입, 사용자 메뉴·탈퇴 확인
-  report/               버그 알리기 창
   map/                  구조 지도(자동 배치 포함), ERD, 흐름도, 코드 줄 해설, 면접 질문 목록
   assistant/            말로 물어보기 도우미와 답변 그림
   interview/            면접관 모드
@@ -63,7 +62,6 @@ docs/                   기획 문서와 디자인 시안 (로컬 전용, 저장
 | `components/start/Start.tsx` 폴더 업로드 | 크기·파일 수 확인까지만 | 브라우저에서 zip으로 묶어 업로드 |
 | `components/account/Login.tsx` | 어떤 버튼이든 첫 로그인으로 보고 가입 화면을 띄움, 로그인 상태는 메모리에만 | OAuth (처리 위치는 미정) |
 | `components/account/UserMenu.tsx` 탈퇴 | 확인 후 로그아웃만 | 서버 탈퇴 API |
-| `components/report/BugReport.tsx` | 접수 화면만, 실제 전송 없음 | 받을 곳 (백엔드 저장, 이메일, GitHub Issues 중 미정) |
 | `lib/mock/diagrams.ts` | 예시 ERD·흐름 고정 | 분석 결과의 ERD·흐름 데이터 (`lib/types.ts`의 `Erd`, `Flow`) |
 | `lib/mock/*` | 예시 프로젝트 "모여봐" 고정 | 분석 결과 JSON. `lib/types.ts`의 `MapNode` 형태면 화면을 그대로 씀 |
 

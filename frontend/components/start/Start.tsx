@@ -3,29 +3,46 @@
 import { useEffect, useRef, useState } from "react";
 import { replayTour } from "../tour/Tour";
 import type { User } from "../account/Login";
+import { parseResult, type Result } from "@/lib/loadResult";
+import { track } from "@/lib/track";
+import { cancelAnalysis, submitProject, waitForMap, type Project } from "@/lib/analysis";
+import { keep, zipFolder } from "@/lib/zipFolder";
+import type { MapNode } from "@/lib/types";
+
+const DEV = process.env.NODE_ENV !== "production";
+const RESULT_LIMIT = 20 * 1024 * 1024;
 
 const STEPS = [
   "파일 구조 읽는 중",
-  "큰 영역으로 나누는 중",
-  "영역 사이의 연결 찾는 중",
+  "기능과 실행 순서 찾는 중",
+  "코드 설명 만드는 중",
   "면접 질문 만드는 중",
 ];
 
 const MB = 1024 * 1024;
 const ZIP_LIMIT = 30 * MB;
 const FOLDER_LIMIT = 100 * MB;
-// 분석에 필요 없거나 비밀이 담긴 경로는 폴더에서 미리 뺀다
-const SKIP = /(^|\/)(node_modules|\.git|dist|build|\.next)(\/|$)|(^|\/)\.env/;
 
 type Mode = "github" | "file";
-type Picked = { name: string; size: number; count?: number };
+type Picked = { name: string; size: number; count?: number; zip?: File; files?: File[] };
 
 const mb = (n: number) => (n / MB).toFixed(1) + "MB";
 const AGREED_KEY = "vibeon-llm-agreed";
 export const DRAFT_KEY = "vibeon-draft";
 const LAYERS = ["전체 구조", "영역", "기능과 코드"];
 
-export function Start({ onDone, user }: { onDone: () => void; user: User | null }) {
+export function Start({
+  onDone, onLoad, user, canKeep,
+}: {
+  onDone: () => void;
+  /** keep: 이 프로젝트의 질문과 답변을 보관해도 된다고 골랐는지 */
+  onLoad: (result: Result, keep?: boolean) => void;
+  user: User | null;
+  /** 질문과 답변 보관에 동의한 사용자인지 (선택 동의) */
+  canKeep: boolean;
+}) {
+  const [keepTexts, setKeepTexts] = useState(false);
+  const [loadError, setLoadError] = useState("");
   const [mode, setMode] = useState<Mode>("github");
   const [url, setUrl] = useState("");
   const [picked, setPicked] = useState<Picked | null>(null);
@@ -37,23 +54,70 @@ export function Start({ onDone, user }: { onDone: () => void; user: User | null 
   const [failed, setFailed] = useState("");
   const [confirming, setConfirming] = useState(false);
   const ask = useRef<HTMLDialogElement>(null);
-  const running = step >= 0 || queue > 0;
+  // 예시 둘러보기는 서버 없이 진행 화면만 보여 준다
+  const [demo, setDemo] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // 지금 진행 중인 분석. 취소하거나 화면을 벗어나면 stopped가 켜진다
+  const run = useRef<{ stopped: boolean; id?: string }>({ stopped: true });
+  const running = busy || step >= 0 || queue > 0;
+
+  useEffect(() => () => void (run.current.stopped = true), []);
 
   useEffect(() => {
-    if (queue > 0) {
-      const t = setTimeout(() => (queue > 1 ? setQueue(queue - 1) : (setQueue(0), setStep(0))), 900);
-      return () => clearTimeout(t);
-    }
-    if (step < 0) return;
-    // shortcut: 서버 연결 전이라 이름에 python이 들어가면 미지원 언어 오류를 흉내 낸다
-    if (step === 1 && /python/i.test(url)) {
-      setStep(-1);
-      setFailed("지금은 JS/TS 프로젝트만 지원해요. JavaScript나 TypeScript로 만든 저장소를 넣어 주세요.");
-      return;
-    }
+    if (!demo || step < 0) return;
     const t = setTimeout(() => (step < STEPS.length - 1 ? setStep(step + 1) : onDone()), 650);
     return () => clearTimeout(t);
-  }, [queue, step, url, onDone]);
+  }, [demo, step, onDone]);
+
+  function showExample() {
+    setDemo(true);
+    setStep(0);
+  }
+
+  function stop() {
+    setBusy(false);
+    setDemo(false);
+    setQueue(0);
+    setStep(-1);
+  }
+
+  async function project(): Promise<Project> {
+    if (mode === "github") {
+      const address = url.trim().replace(/^http:\/\//, "https://");
+      return { kind: "github", url: address.startsWith("https://") ? address : "https://" + address };
+    }
+    if (picked!.zip) return { kind: "zip", name: picked!.name, data: picked!.zip };
+    const data = await zipFolder(picked!.files!);
+    if (data.size > ZIP_LIMIT) throw new Error(`폴더를 압축해도 ${mb(data.size)}예요. 30MB 이하가 되도록 필요 없는 파일을 빼 주세요.`);
+    return { kind: "zip", name: picked!.name + ".zip", data };
+  }
+
+  async function analyze() {
+    const current: { stopped: boolean; id?: string } = { stopped: false };
+    run.current = current;
+    setFailed("");
+    setBusy(true);
+    setStep(0);
+    try {
+      const job = await submitProject(await project());
+      current.id = job.id;
+      // 접수되는 사이에 취소했으면 서버의 작업도 지운다
+      if (current.stopped) return void cancelAnalysis(job.id).catch(() => {});
+      const result = await waitForMap(
+        job,
+        (state) => {
+          setQueue(state.queuePosition ?? 0);
+          setStep(state.step);
+        },
+        () => current.stopped
+      );
+      if (result) onLoad(result, keepTexts && mode === "github");
+    } catch (e) {
+      if (current.stopped) return;
+      stop();
+      setFailed(e instanceof Error ? e.message : "분석하지 못했어요.");
+    }
+  }
 
   // shortcut: 동의는 탭을 닫기 전까지만 기억한다, 브라우저 저장 허용(FR-12)이 정해지면 바꾼다
   useEffect(() => {
@@ -78,14 +142,11 @@ export function Start({ onDone, user }: { onDone: () => void; user: User | null 
   }, [running]);
 
   function cancel() {
+    const { id } = run.current;
+    run.current.stopped = true;
+    if (!demo && id) cancelAnalysis(id).catch(() => {}); // 이미 끝난 작업이면 지울 것이 없다
     setConfirming(false);
-    setQueue(0);
-    setStep(-1);
-  }
-
-  function retry() {
-    setFailed("");
-    setQueue(2);
+    stop();
   }
 
   function switchMode(next: Mode) {
@@ -106,12 +167,12 @@ export function Start({ onDone, user }: { onDone: () => void; user: User | null 
       return;
     }
     setError("");
-    setPicked({ name: file.name, size: file.size });
+    setPicked({ name: file.name, size: file.size, zip: file });
   }
 
   function takeFolder(list: FileList | null) {
     if (!list?.length) return;
-    const files = [...list].filter((f) => !SKIP.test(f.webkitRelativePath));
+    const files = [...list].filter((f) => keep(f.webkitRelativePath));
     const size = files.reduce((n, f) => n + f.size, 0);
     const name = list[0].webkitRelativePath.split("/")[0];
     if (!files.length) {
@@ -125,8 +186,21 @@ export function Start({ onDone, user }: { onDone: () => void; user: User | null 
       return;
     }
     setError("");
-    // shortcut: 폴더를 zip으로 묶어 보내는 건 분석 API가 생기면 붙인다(fflate 등)
-    setPicked({ name, size, count: files.length });
+    setPicked({ name, size, count: files.length, files });
+  }
+
+  async function loadFile(file: File | undefined) {
+    if (!file) return;
+    if (file.size > RESULT_LIMIT) {
+      setLoadError("결과 파일은 20MB까지 열 수 있어요.");
+      return;
+    }
+    try {
+      onLoad(parseResult(await file.text()));
+      track("result_load", {});
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : "파일을 읽지 못했어요.");
+    }
   }
 
   function submit(e: React.FormEvent) {
@@ -146,8 +220,7 @@ export function Start({ onDone, user }: { onDone: () => void; user: User | null 
       ask.current?.showModal();
       return;
     }
-    // shortcut: 대기 순번은 서버의 작업 상태 API가 생기면 실제 값으로 바꾼다
-    setQueue(2);
+    void analyze();
   }
 
   return (
@@ -170,10 +243,27 @@ export function Start({ onDone, user }: { onDone: () => void; user: User | null 
             <h2>분석하지 못했어요</h2>
             <p>{failed}</p>
             <div className="row">
-              <button type="button" className="primary" onClick={retry}>다시 시도</button>
+              <button type="button" className="primary" onClick={() => void analyze()}>다시 시도</button>
               <button type="button" className="link" onClick={() => setFailed("")}>다른 프로젝트 넣기</button>
             </div>
           </div>
+        ) : !running && !user ? (
+          <>
+            {/* 손님은 예시로 한 바퀴 둘러본 뒤 로그인해서 자기 프로젝트를 넣는다 */}
+            <div className="guest">
+              <button type="button" className="primary example-link" onClick={showExample}>
+                예시 프로젝트로 둘러보기
+              </button>
+              <button type="button" className="link tour-link" onClick={replayTour}>튜토리얼 보기</button>
+            </div>
+            <p className="hint">
+              내 프로젝트 분석은 로그인한 뒤에 할 수 있어요. 이미 둘러봤다면 <a href="#/login">로그인</a>하세요.
+            </p>
+            <p className="notice">
+              예시는 준비된 데이터로 보여 줍니다. 서비스 개선을 위해 사용 횟수와 걸린 시간 같은 숫자만 모으고, 코드와
+              질문, 답변 내용은 저장하지 않아요. <a href="#/privacy">자세히 보기</a>
+            </p>
+          </>
         ) : !running ? (
           <>
             <form onSubmit={submit} noValidate>
@@ -251,21 +341,39 @@ export function Start({ onDone, user }: { onDone: () => void; user: User | null 
                 </label>
               )}
 
+              {/* 보관에 동의한 사용자에게 프로젝트마다 다시 묻는다. zip과 비공개 저장소는 보관하지 않는다 */}
+              {user && canKeep && mode === "github" && (
+                <label className="agree">
+                  <input type="checkbox" checked={keepTexts} onChange={(e) => setKeepTexts(e.target.checked)} />
+                  이 프로젝트에서 하는 질문과 답변을 보관해도 됩니다 (선택, 공개 저장소만). 코드는 보관하지 않아요.
+                </label>
+              )}
+
               <button className="primary" type="submit" disabled={!!user && !agreed} aria-describedby="agree-hint">
                 분석하기
               </button>
               {user && !agreed && <p id="agree-hint" className="hint">위 안내에 동의하면 분석할 수 있어요.</p>}
               {!user && <p className="hint">분석은 로그인한 뒤에 할 수 있어요. 예시 프로젝트는 로그인 없이 볼 수 있어요.</p>}
             </form>
-            <button type="button" className="link example-link" onClick={() => setStep(0)}>
+            <button type="button" className="link example-link" onClick={showExample}>
               예시 프로젝트로 둘러보기
             </button>
             <button className="link tour-link" onClick={replayTour}>
               튜토리얼 보기
             </button>
+            {DEV && (
+              <div className="row">
+                <label className="pick">
+                  분석 결과 파일 불러오기 (개발용)
+                  <input type="file" accept=".json,application/json" onChange={(e) => loadFile(e.target.files?.[0])} />
+                </label>
+                {loadError && <p className="error" role="alert">{loadError}</p>}
+              </div>
+            )}
             <p className="notice">
-              분석 서버를 연결하기 전이라, 어떤 프로젝트를 넣어도 예시 프로젝트 “모여봐”가 열립니다. 결과는 탭을 닫으면
-              사라지니 PDF로 저장해 두세요.
+              분석은 2~3분 걸려요. 지도와 설명, 면접 질문까지 만듭니다. 결과는 탭을 닫거나
+              새로고침하면 사라집니다. 서비스 개선을 위해 사용 횟수와 걸린 시간 같은 숫자만 모으고, 코드와 질문, 답변
+              내용은 따로 동의한 경우에만 보관해요. <a href="#/privacy">자세히 보기</a>
             </p>
           </>
         ) : (
@@ -306,7 +414,7 @@ export function Start({ onDone, user }: { onDone: () => void; user: User | null 
           예시 프로젝트는 로그인 없이 바로 볼 수 있어요.
         </p>
         <div className="row">
-          <button type="button" className="cancel" onClick={() => { ask.current?.close(); setStep(0); }}>예시로 먼저 보기</button>
+          <button type="button" className="cancel" onClick={() => { ask.current?.close(); showExample(); }}>예시로 먼저 보기</button>
           <a className="primary" href="#/login" onClick={() => ask.current?.close()}>로그인하고 분석하기</a>
         </div>
       </dialog>

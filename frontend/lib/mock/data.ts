@@ -319,7 +319,7 @@ const schema: MapNode = {
 
 /* ───────────── 전체 ───────────── */
 
-export const project: MapNode = {
+const sample: MapNode = {
   id: "root",
   name: "모여봐",
   tech: "Next.js, Prisma, PostgreSQL",
@@ -429,6 +429,13 @@ export const project: MapNode = {
     },
   ],
 };
+
+/** 지금 보고 있는 지도. 결과 파일을 불러오면 바뀌고, 새로고침하면 예시로 돌아온다. */
+export let project = sample;
+export const openProject = (map: MapNode | null) => {
+  project = map ?? sample;
+};
+export const isExample = () => project === sample;
 
 /** 주소(id 배열)를 따라 노드 경로를 돌려준다. 맨 앞은 항상 전체 구조. */
 export function trail(ids: string[]): MapNode[] {

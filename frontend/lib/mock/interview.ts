@@ -1,5 +1,5 @@
 import { allNodes } from "./data";
-import type { Question } from "../types";
+import type { InterviewItem, Question } from "../types";
 
 export type Point = {
   label: string;
@@ -65,6 +65,22 @@ export const items: Item[] = rubric.map(([id, points]) => {
   }
   throw new Error("질문을 찾을 수 없습니다: " + id);
 });
+
+/** 실제 분석 결과의 면접 항목. 질문은 지도에서 id로 찾고, 못 찾은 항목은 뺀다. */
+export function realItems(interview: InterviewItem[]): Item[] {
+  const nodes = allNodes();
+  return interview.flatMap((item) => {
+    const found = nodes.find(({ node }) => node.questions.some((q) => q.id === item.questionId));
+    const q = found?.node.questions.find((x) => x.id === item.questionId);
+    if (!found || !q) return [];
+    const points = item.points.map((p) => {
+      const words = p.keywords.filter(Boolean).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+      // 서버 판정이 실패했을 때 쓰는 단어 판정. 단어가 없으면 아무것도 맞지 않는다
+      return { label: p.label, why: p.why, follow: p.follow, match: new RegExp(words.length ? words.join("|") : "$^") };
+    });
+    return [{ q, path: item.path, where: found.node.name, points }];
+  });
+}
 
 export function judge(item: Item, said: string): boolean[] {
   const t = said.toLowerCase().replace(/\s/g, "");

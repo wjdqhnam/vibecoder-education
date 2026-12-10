@@ -3,18 +3,24 @@
 import { useEffect, useRef, useState } from "react";
 import { findAnswer, suggestions, type Answer, type Context, type Step } from "@/lib/mock/answers";
 import { createRecognition, narrate } from "@/lib/speech";
+import { api } from "@/lib/api";
+import type { AskRequest, AskResponse, Source } from "@/lib/types";
 import { VisualView } from "./Visual";
+import { Thumbs } from "../feedback/Thumbs";
 
 export function Assistant({
   open,
   setOpen,
   context,
   onStep,
+  real,
 }: {
   open: boolean;
   setOpen: (v: boolean) => void;
   context: Context;
   onStep: (s: Step | null) => void;
+  /** 실제 분석 결과일 때: 서버에 함께 보낼 코드(지금 보는 코드가 맨 앞)와 예시 질문. 예시 프로젝트면 null */
+  real: { sources: Source[]; hints: string[]; store: boolean } | null;
 }) {
   const [text, setText] = useState("");
   const [asked, setAsked] = useState("");
@@ -25,6 +31,10 @@ export function Assistant({
   const [muted, setMuted] = useState(false);
   const [listening, setListening] = useState(false);
   const [message, setMessage] = useState("");
+  const [waiting, setWaiting] = useState(false);
+  const [guess, setGuess] = useState(false);
+  // 근거를 못 찾아, 추정 답변을 받을지 물어볼 질문
+  const [unanswered, setUnanswered] = useState("");
   const recognition = useRef<ReturnType<typeof createRecognition>>(null);
   /** 설명이 직접 연 주소. 이와 다른 곳으로 가면 사용자가 움직인 것이다. */
   const expected = useRef("");
@@ -60,9 +70,43 @@ export function Assistant({
     };
   }, [onStep]);
 
+  /** 실제 분석 결과: 화면의 코드를 근거로 서버가 답한다. */
+  async function askServer(q: string, allowGuess: boolean) {
+    if (!real) return;
+    setAsked(q);
+    setText("");
+    setAnswer(null);
+    setIndex(0);
+    setFinished(false);
+    setPlaying(false);
+    setGuess(false);
+    setUnanswered("");
+    setMessage("");
+    setWaiting(true);
+    const body: AskRequest = {
+      question: q.slice(0, 500), path: context.path, note: context.note, sources: real.sources, allowGuess, candidates: [], store: real.store,
+    };
+    try {
+      const reply = await api<AskResponse>("/api/ask", { method: "POST", body: JSON.stringify(body) });
+      if (reply.answer?.steps.length) {
+        setAnswer(reply.answer);
+        setGuess(reply.status === "guess");
+        setPlaying(true);
+      } else {
+        setUnanswered(allowGuess ? "" : q);
+        setMessage(allowGuess ? "추정으로도 답을 만들지 못했어요. 질문을 바꿔 보세요." : "이 화면의 코드에서는 근거를 찾지 못했어요.");
+      }
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "답을 받지 못했어요. 잠시 후 다시 시도해 주세요.");
+    } finally {
+      setWaiting(false);
+    }
+  }
+
   function ask(question: string) {
     const q = question.trim();
     if (!q) return;
+    if (real) return void askServer(q, false);
     const found = findAnswer(q, context);
     setAsked(q);
     setText("");
@@ -144,13 +188,23 @@ export function Assistant({
 
       <div className="a-body">
         {asked && <p className="asked">{asked}</p>}
+        {waiting && <p className="a-message" role="status">코드에서 답을 찾는 중이에요. 15초 안에 끝납니다.</p>}
         {message && <p className="a-message" role="status">{message}</p>}
+        {unanswered && (
+          <button className="ghost" onClick={() => askServer(unanswered, true)}>근거 없이 추정한 답 듣기</button>
+        )}
 
         {answer && step && (
           <>
-            <h3>{answer.title}</h3>
+            <h3>{guess ? "추정: " : ""}{answer.title}</h3>
+            {guess && <p className="a-message">코드에서 확인하지 못해 일반적인 지식으로 추정한 답이에요.</p>}
             {step.visual && <VisualView v={step.visual} />}
             <p className="say" aria-live={muted ? "polite" : "off"}>{step.say}</p>
+            {step.evidence?.map((e) => (
+              <small key={e.path + e.startLine}>
+                근거: {e.path} {e.startLine === e.endLine ? e.startLine + "행" : e.startLine + "~" + e.endLine + "행"}
+              </small>
+            ))}
             <div className="controls">
               <button disabled={index === 0} onClick={() => jump(index - 1)}>이전</button>
               <button
@@ -169,6 +223,7 @@ export function Assistant({
                 {index + 1} / {answer.steps.length}
               </span>
             </div>
+            {real && <Thumbs key={answer.title} target="ask" />}
             {finished && answer.yourTurn && (
               <div className="your-turn">
                 <b>이번엔 직접 설명해 보세요</b>
@@ -179,7 +234,7 @@ export function Assistant({
         )}
 
         <ul className="chips">
-          {suggestions(context).map((s) => (
+          {(real ? real.hints : suggestions(context)).map((s) => (
             <li key={s}>
               <button onClick={() => ask(s)}>{s}</button>
             </li>
@@ -199,9 +254,12 @@ export function Assistant({
         </button>
         <div className="row">
           <input value={text} onChange={(e) => setText(e.target.value)} placeholder="글로 물어봐도 됩니다" aria-label="질문 입력" />
-          <button type="submit" className="primary">묻기</button>
+          <button type="submit" className="primary" disabled={waiting}>묻기</button>
         </div>
-        <small>시연판은 준비된 답변만 보여줍니다. 음성 인식은 브라우저 제공사의 서버를 거칠 수 있습니다.</small>
+        <small>
+          {real ? "지금 화면의 코드를 근거로 AI가 답합니다." : "시연판은 준비된 답변만 보여줍니다."} 음성 인식은 브라우저 제공사의
+          서버를 거칠 수 있습니다.
+        </small>
       </form>
     </aside>
   );

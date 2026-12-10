@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { track } from "@/lib/track";
 
 const DONE = "vibe-tour-done";
 const REPLAY = "vibe-tour-replay";
@@ -22,7 +23,7 @@ const at = (prefix: string) => window.location.hash.startsWith(prefix);
 const STEPS: TourStep[] = [
   {
     title: "예시 프로젝트 열기",
-    body: "“예시 프로젝트로 둘러보기”를 누르세요. GitHub 주소나 zip을 넣고 외부 LLM 전송에 동의한 뒤 분석해도 됩니다.",
+    body: "“예시 프로젝트로 둘러보기”를 누르세요. 내 프로젝트는 한 바퀴 둘러본 뒤 로그인하면 분석할 수 있습니다.",
     target: [".start .example-link"],
     done: () => at("#/map"),
     home: "",
@@ -125,6 +126,14 @@ export function Tour() {
 
   const step = index !== null ? STEPS[index] : undefined;
 
+  // 사용 지표: 몇 단계에서 그만두는지 본다
+  useEffect(() => {
+    if (index === null || index < 0) return;
+    if (index === 0) track("tour_start", {});
+    if (index < STEPS.length) track("tour_step", { step: index + 1 });
+    else track("tour_end", { step: STEPS.length, finished: true });
+  }, [index]);
+
   useEffect(() => {
     if (!step || index === null) return;
     let marked: Element | null = null;
@@ -157,6 +166,7 @@ export function Tour() {
   }, [step]);
 
   function finish() {
+    if (index !== null && index >= 0 && index < STEPS.length) track("tour_end", { step: index + 1, finished: false });
     localStorage.setItem(DONE, "1");
     setIndex(null);
   }
@@ -184,19 +194,32 @@ export function Tour() {
       </div>
     );
 
-  if (!step)
+  if (!step) {
+    // 로그인 여부는 App이 body에 적어 둔다
+    const guest = !document.body.hasAttribute("data-signed-in");
     return (
       <aside className="tour" aria-live="polite">
         <h2>한 바퀴를 마쳤습니다</h2>
-        <p>둘러보고, 묻고, 답해 봤습니다. “면접 전 요약”에서 아직 준비 안 된 질문을 확인해 보세요.</p>
+        <p>
+          {guest
+            ? "둘러보고, 묻고, 답해 봤습니다. 이제 로그인하고 내 프로젝트로 해 보세요."
+            : "둘러보고, 묻고, 답해 봤습니다. “면접 전 요약”에서 아직 준비 안 된 질문을 확인해 보세요."}
+        </p>
         <div className="actions">
-          <button className="primary" onClick={() => { finish(); window.location.hash = "#/summary"; }}>
-            면접 전 요약 보기
-          </button>
+          {guest ? (
+            <button className="primary" onClick={() => { finish(); window.location.hash = "#/login"; }}>
+              로그인하고 내 프로젝트 분석하기
+            </button>
+          ) : (
+            <button className="primary" onClick={() => { finish(); window.location.hash = "#/summary"; }}>
+              면접 전 요약 보기
+            </button>
+          )}
           <button className="link" onClick={finish}>닫기</button>
         </div>
       </aside>
     );
+  }
 
   const last = index === STEPS.length - 1;
   return (

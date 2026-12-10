@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from apps.accounts.adapter.inbound.api import router as accounts_router
+from apps.admin.adapter.inbound.api import router as admin_router
 from apps.analysis.adapter.inbound.api import router as analysis_router
 from apps.interview.adapter.inbound.api import router as interview_router
 from apps.projects.adapter.inbound.api import router as projects_router
@@ -17,7 +18,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-for router in (projects_router, accounts_router, analysis_router, interview_router, rag_router):
+for router in (projects_router, accounts_router, analysis_router, interview_router, rag_router, admin_router):
     app.include_router(router)
 
 
