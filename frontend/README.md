@@ -37,10 +37,7 @@ lib/
     answers.ts          도우미 답변 (지금은 핵심 단어 매칭)
     interview.ts        면접 판정 (지금은 핵심 단어 판정)
     diagrams.ts         ERD와 핵심 흐름 예시
-docs/
-  PLANNING.md           처음 기획서
-  FRONTEND_PLAN.html    프론트 작업 계획과 체크리스트
-  BUTTONS.html          화면별 버튼과 기능 명세
+docs/                   기획 문서와 디자인 시안 (로컬 전용, 저장소에 올리지 않음)
 ```
 
 ## 화면 주소
